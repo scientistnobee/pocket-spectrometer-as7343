@@ -464,7 +464,12 @@ void setup() {
   sensor.setASTEP(599);
   sensor.setATIME(atimeSettings[atimeIndex]);
   sensor.setGain(gainCodes[gainIndex]);
-  Serial.println("AS7343 initialized");
+  // Fix 1: AZ_CONFIG=0x01 — auto-zero before every measurement cycle.
+  // Default after reset is 0xFF (AZ once only), causing thermal drift to accumulate
+  // uncorrected indefinitely. All reviewed AS7343 libraries leave this at 0xFF.
+  // See: ams OSRAM AN001052 s3, AS7343_Stability_Report.
+  sensor.setAutoZeroFrequency(1);
+  Serial.println("AS7343 initialized — AZ_CONFIG=0x01 (auto-zero every cycle)");
 
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(COLOR_GREEN);
@@ -527,6 +532,19 @@ void setup() {
   M5.Display.println("Connect & open IP");
 
   delay(4000);
+  // Fix 2: Discard 5 warm-up cycles — interference filter spectral response has a
+  // temperature coefficient; early readings are higher variability than steady-state.
+  // See: ams OSRAM AN001052 s4.1, AS7343_Stability_Report.
+  Serial.println("[WARMUP] Discarding 5 cycles for filter temperature stabilisation...");
+  M5.Display.setTextSize(1);
+  M5.Display.setTextColor(COLOR_CYAN);
+  M5.Display.setCursor(5, 140);
+  M5.Display.print("Warming up...");
+  for (int i = 0; i < 5; i++) {
+    takeMeasurement();
+    Serial.printf("[WARMUP] Cycle %d/5 discarded\n", i + 1);
+  }
+  Serial.println("[WARMUP] Complete — taking first real measurement.");
   takeMeasurement();
   displaySpectrum();
 }
